@@ -40,11 +40,16 @@
 
 ## 4단계. Cloudflare Workers (사이트)
 
-- [ ] 설정 파일 만들기 (`wrangler.jsonc`, `.assetsignore`)
-- [ ] **[사용자]** `wrangler login` 화면에서 **Allow** 누르기
-- [ ] 배포하고 사이트 주소 확인
-- [ ] 설정 파일을 GitHub에 push
-- [ ] Supabase의 Authentication → URL Configuration에 사이트 주소 등록
+- [x] 설정 파일 만들기 (`wrangler.jsonc`, `.assetsignore`)
+- [x] **[사용자]** Aside에서 Cloudflare에 로그인하기
+- [x] **[사용자]** `wrangler login` 화면에서 **Allow** 누르기
+- [x] 배포하고 사이트 주소 확인
+- [x] 설정 파일을 GitHub에 push
+- [x] Supabase의 Authentication → URL Configuration에 사이트 주소 등록
+
+사이트 주소: <https://moa-board.ggplusco.workers.dev>
+
+코드를 고친 뒤에는 GitHub push만으로 사이트가 바뀌지 않는다. 이 폴더에서 `wrangler deploy`를 다시 실행한다.
 
 ## 5단계. 마지막 점검
 

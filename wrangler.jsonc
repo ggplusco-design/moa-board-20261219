@@ -1,0 +1,6 @@
+{
+  // 모아보드: 서버 코드 없이 이 폴더의 파일만 올린다 (빼는 파일은 .assetsignore)
+  "name": "moa-board",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "." }
+}

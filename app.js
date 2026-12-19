@@ -23,128 +23,112 @@ function toast(message) {
   toast.timer = setTimeout(() => box.classList.remove("show"), 2600);
 }
 
-// 화면 맨 위에 저장 위치 안내를 띄운다
-function showSetupNotice() {
+// ---------- 저장: Supabase (설정값은 config.js) ----------
+
+const db = MOA_CONFIG.url && MOA_CONFIG.key ? supabase.createClient(MOA_CONFIG.url, MOA_CONFIG.key) : null;
+
+if (!db) {
   const bar = el("div", "setup-notice");
-  bar.append(el("strong", null, "카드와 보드는 이 브라우저에만 저장됩니다"),
-    " — 다른 기기나 다른 브라우저에서는 보이지 않습니다");
+  bar.append(el("strong", null, "Supabase 설정이 필요합니다"), " — config.js에 주소와 키를 넣어 주세요");
   document.body.prepend(bar);
 }
-showSetupNotice();
 
-// ---------- 저장: 이 브라우저(localStorage)에 모은다 ----------
-
-const KEY = { users: "moa:users", session: "moa:session", boards: "moa:boards", cards: "moa:cards" };
-const FULL_MESSAGE = "브라우저 저장 공간이 가득 찼습니다. 사진 없는 카드로 붙이거나 카드를 지워 주세요";
-
-function readList(key) {
-  try { return JSON.parse(localStorage.getItem(key)) || []; } catch { return []; }
+// 요청 결과에서 데이터를 꺼낸다. 실패하면 화면에 보여 줄 Error를 던진다
+function unwrap({ data, error }) {
+  if (error) throw new Error(error.message);
+  return data;
 }
 
-function writeList(key, list) {
-  try {
-    localStorage.setItem(key, JSON.stringify(list));
-  } catch (err) {
-    if (err.name === "QuotaExceededError" || err.code === 22) {
-      const full = new Error(FULL_MESSAGE);
-      full.full = true;
-      throw full;
-    }
-    throw err;
-  }
-}
-
-function newId() {
-  return crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
-}
-
-async function hashPassword(email, password) {
-  const bytes = new TextEncoder().encode(email + ":" + password);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+function client() {
+  if (!db) throw new Error("Supabase 설정이 필요합니다");
+  return db;
 }
 
 // ---------- 계정 ----------
 
-// 이 함수들은 실패하면 화면에 그대로 보여 줄 한국어 메시지로 Error를 던진다
+const AUTH_MESSAGES = {
+  user_already_exists: "이미 가입된 이메일입니다. 로그인 탭에서 들어오세요.",
+  invalid_credentials: "이메일 또는 비밀번호가 맞지 않습니다.",
+  email_not_confirmed: "메일로 받은 확인 링크를 먼저 눌러 주세요.",
+  weak_password: "비밀번호를 더 길게 정해 주세요.",
+};
+
+function authError(error) {
+  return new Error(AUTH_MESSAGES[error.code] || error.message);
+}
+
 async function signUp(email, password) {
-  email = email.trim().toLowerCase();
-  if (password.length < 6) throw new Error("비밀번호를 6자 이상으로 정해 주세요.");
-  const users = readList(KEY.users);
-  if (users.some(u => u.email === email)) throw new Error("이미 가입된 이메일입니다. 로그인 탭에서 들어오세요.");
-  const user = { id: newId(), email, password_hash: await hashPassword(email, password) };
-  writeList(KEY.users, [...users, user]);
-  localStorage.setItem(KEY.session, user.id);
-  return { id: user.id, email };
+  const { data, error } = await client().auth.signUp({
+    email: email.trim().toLowerCase(),
+    password,
+    options: { emailRedirectTo: new URL("login.html", location.href).href },
+  });
+  if (error) throw authError(error);
+  if (!data.session) throw new Error("확인 메일을 보냈습니다. 메일의 링크를 누른 뒤 로그인해 주세요.");
 }
 
 async function signIn(email, password) {
-  email = email.trim().toLowerCase();
-  const hash = await hashPassword(email, password);
-  const user = readList(KEY.users).find(u => u.email === email && u.password_hash === hash);
-  if (!user) throw new Error("이메일 또는 비밀번호가 맞지 않습니다.");
-  localStorage.setItem(KEY.session, user.id);
-  return { id: user.id, email };
+  const { error } = await client().auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  if (error) throw authError(error);
 }
 
-function signOut() {
-  localStorage.removeItem(KEY.session);
+async function signOut() {
+  await client().auth.signOut();
 }
 
-function currentUser() {
-  const user = readList(KEY.users).find(u => u.id === localStorage.getItem(KEY.session));
-  return user ? { id: user.id, email: user.email } : null;
+async function currentUser() {
+  if (!db) return null;
+  const { data } = await db.auth.getSession();
+  return data.session?.user ?? null;
 }
 
 // ---------- 보드 ----------
 
 // 내 보드, 최신순. 보드마다 card_count(카드 수)를 붙인다
-function listMyBoards(userId) {
-  const cards = readList(KEY.cards);
-  return readList(KEY.boards)
-    .filter(b => b.owner === userId)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .map(b => ({ ...b, card_count: cards.filter(c => c.board_id === b.id).length }));
+async function listMyBoards(userId) {
+  const rows = unwrap(await client().from("boards").select("*, cards(count)")
+    .eq("owner", userId).order("created_at", { ascending: false }));
+  return rows.map(b => ({ ...b, card_count: b.cards[0]?.count ?? 0 }));
 }
 
-function createBoard({ title, description }) {
-  const user = currentUser();
-  if (!user) throw new Error("로그인이 필요합니다");
-  const board = { id: newId(), owner: user.id, title, description: description || null, created_at: new Date().toISOString() };
-  writeList(KEY.boards, [...readList(KEY.boards), board]);
-  return board;
+async function createBoard({ title, description }) {
+  return unwrap(await client().from("boards").insert({ title, description }).select().single());
 }
 
-function getBoard(id) {
-  return readList(KEY.boards).find(b => b.id === id) || null;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+async function getBoard(id) {
+  if (!UUID.test(id)) return null;
+  return unwrap(await client().rpc("get_board", { p_id: id }))[0] || null;
 }
 
 // ---------- 카드 ----------
 
-// ponytail: 최근 300장만 돌려준다. 더 필요하면 "더 보기" 페이지 나누기를 붙인다
-function listCards(boardId) {
-  return readList(KEY.cards)
-    .map((c, i) => [c, i])
-    .filter(([c]) => c.board_id === boardId)
-    .sort((a, b) => b[0].created_at.localeCompare(a[0].created_at) || b[1] - a[1])
-    .slice(0, 300)
-    .map(([c]) => c);
+// { ids: 지금 있는 카드 id, cards: 그중 have에 없는 카드 }. 최신이 앞
+async function fetchCards(boardId, have) {
+  return unwrap(await client().rpc("sync_cards", { p_board: boardId, p_have: have }));
 }
 
-function addCard({ board_id, author_name, content, color, image }) {
-  const card = { id: newId(), board_id, author_name, content, color, image: image || null, created_at: new Date().toISOString() };
-  writeList(KEY.cards, [...readList(KEY.cards), card]);
-  return card;
+async function addCard({ board_id, author_name, content, color, image }) {
+  return unwrap(await client().rpc("add_card", {
+    p_board: board_id, p_name: author_name, p_content: content, p_color: color, p_image: image,
+  }));
 }
 
-// 보드 주인만 지울 수 있다
-function deleteCard(id) {
-  const cards = readList(KEY.cards);
-  const card = cards.find(c => c.id === id);
-  if (!card) return;
-  const board = getBoard(card.board_id);
-  if (!board || board.owner !== currentUser()?.id) throw new Error("보드 주인만 지울 수 있습니다");
-  writeList(KEY.cards, cards.filter(c => c.id !== id));
+// 보드 주인만 지울 수 있다 (DB 규칙이 막는다)
+async function deleteCard(id) {
+  const rows = unwrap(await client().from("cards").delete().eq("id", id).select("id"));
+  if (!rows.length) throw new Error("보드 주인만 지울 수 있습니다");
+}
+
+// 보드의 카드가 바뀌면 onChange를 부른다. 연결(재연결) 때도 불러서 놓친 변경을 메운다
+function watchBoard(id, onChange, onStatus) {
+  client().channel("board:" + id)
+    .on("broadcast", { event: "changed" }, onChange)
+    .subscribe(status => {
+      onStatus(status === "SUBSCRIBED");
+      if (status === "SUBSCRIBED") onChange();
+    });
 }
 
 function boardLink(id) {

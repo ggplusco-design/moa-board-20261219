@@ -35,8 +35,8 @@
 
 ## 3단계. GitHub (코드)
 
-- [ ] 비밀 키가 들어 있지 않은지 확인
-- [ ] 커밋하고 `main`에 push
+- [x] 비밀 키가 들어 있지 않은지 확인
+- [x] 커밋하고 `main`에 push
 
 ## 4단계. Cloudflare Workers (사이트)
 

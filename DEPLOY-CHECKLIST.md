@@ -64,6 +64,16 @@
 - [ ] Microsoft Clarity 연결 (카드 내용이 가려지는지 먼저 확인)
 - [ ] Google Search Console에 사이트 등록
 
+## 7단계. 내 도메인 연결
+
+- [x] **[사용자]** 도메인 `eumai2026.com` 구매
+- [x] `wrangler.jsonc`에 `moaboard.eumai2026.com` 추가하고 배포
+- [x] Supabase의 Redirect URLs에 추가하고 Site URL 변경
+- [x] 새 주소 접속 확인
+- [ ] **[사용자]** 새 주소에서 다시 로그인하고, 새 링크를 참여자에게 보내기
+
+사이트 주소: <https://moaboard.eumai2026.com> (기존 workers.dev 주소도 열린다)
+
 ## 알아 둘 점
 
 - 보드 링크를 아는 누구나 카드를 붙일 수 있으니, 함께 쓸 사람에게만 보낸다.
